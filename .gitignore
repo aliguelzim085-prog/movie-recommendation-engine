@@ -5,3 +5,52 @@ __pycache__/
 .pytest_cache/
 data/raw/
 data/processed/
+data/evaluation/
+
+# Python environment
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Credentials
+.env
+.env.*
+!.env.example
+
+# Local/generated files
+__azurite_db_*.json
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Credentials
+.env
+.env.*
+!.env.example
+
+# Local temporary files
+__azurite_db_*.json
+.DS_Store
+Thumbs.db
+
+# Downloaded datasets
+data/raw/
+
+# Generated datasets
+data/processed/
+
+# Generated evaluation splits
+data/evaluation/
+data/processed/ml-1m-evaluation/
+
+# Keep evaluation results
+!data/evaluation_1m/
+!data/evaluation_1m/*.csv

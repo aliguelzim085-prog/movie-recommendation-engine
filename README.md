@@ -121,102 +121,192 @@ movie-recommendation-engine/
 
 ### Prerequisites
 
-Install Python 3.13 and Neo4j Desktop.
+- Python 3.13
+- Neo4j Desktop
+- Git
+- Windows PowerShell
 
-Download the MovieLens datasets from:
+Clone the repository:
 
-https://grouplens.org/datasets/movielens/
+```powershell
+git clone https://github.com/aliguelzim085-prog/movie-recommendation-engine.git
+cd movie-recommendation-engine
+```
 
-### Create a Python virtual environment
+### Create the Python environment
 
 ```powershell
 python -m venv .venv
-```
-
-Activate it in Windows PowerShell:
-
-```powershell
 .\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pip check
 ```
 
-Install dependencies:
+### Download MovieLens datasets
+
+Download both datasets from:
+
+https://grouplens.org/datasets/movielens/
+
+Extract **MovieLens latest-small** into:
+
+```text
+data/raw/ml-latest-small/
+    movies.csv
+    ratings.csv
+    tags.csv
+    links.csv
+```
+
+Extract **MovieLens 1M** into:
+
+```text
+data/raw/ml-1m/
+    movies.dat
+    ratings.dat
+    users.dat
+    README
+```
+
+The raw and processed datasets are excluded from Git. They must be downloaded and prepared locally.
+
+### Configure Neo4j Desktop
+
+Create four independent local Neo4j instances:
+
+| Instance | Purpose |
+|---|---|
+| `movie-recommendation-db` | Complete MovieLens latest-small graph |
+| `movie-evaluation-db` | MovieLens latest-small training graph |
+| `movie-1m-db` | Complete MovieLens 1M graph |
+| `movie-1m-evaluation-db` | MovieLens 1M training graph |
+
+These are independent databases, **not a replication cluster**.
+
+All four instances use port `7687`. Start only the instance required by the current operation, and stop the others.
+
+### Configure environment variables
+
+Copy `.env.example` to `.env`:
 
 ```powershell
-python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-### Configure Neo4j
+Replace each `CHANGE_ME` placeholder with the password of the corresponding Neo4j instance.
 
-Create a Neo4j instance in Neo4j Desktop.
+The configuration includes:
 
-Create a `.env` file in the project root and configure the connection credentials:
+- `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`, `NEO4J_DATABASE` for the main Small database.
+- `NEO4J_EVAL_PASSWORD` for the Small evaluation database.
+- `NEO4J_1M_URI`, `NEO4J_1M_USER`, `NEO4J_1M_PASSWORD` for the main 1M database.
+- `NEO4J_1M_EVAL_URI`, `NEO4J_1M_EVAL_USER`, `NEO4J_1M_EVAL_PASSWORD` for the 1M evaluation database.
 
-```dotenv
-NEO4J_URI=bolt://localhost:7687
-NEO4J_USER=neo4j
-NEO4J_PASSWORD=YOUR_PASSWORD
+The Small evaluation scripts use `bolt://127.0.0.1:7687`, user `neo4j`, database `neo4j`, and `NEO4J_EVAL_PASSWORD`.
 
-NEO4J_1M_URI=bolt://localhost:7687
-NEO4J_1M_USER=neo4j
-NEO4J_1M_PASSWORD=YOUR_PASSWORD
-
-NEO4J_1M_EVAL_URI=bolt://localhost:7687
-NEO4J_1M_EVAL_USER=neo4j
-NEO4J_1M_EVAL_PASSWORD=YOUR_PASSWORD
-```
-
-Additional credentials may be required for the small-dataset evaluation instance.
-
-**Important:** These variables refer to separate local Neo4j instances. Start the appropriate instance before running each script. Only one instance can use port 7687 at a time.
-
-Never commit real passwords or the `.env` file to Git.
+Never commit `.env` or actual passwords.
 
 ## 7. Data Preparation and Import
 
-### MovieLens latest-small
+Run the following commands from the project root.
 
-Run the preprocessing script:
+### 7.1 MovieLens latest-small
+
+Start `movie-recommendation-db` in Neo4j Desktop.
+
+Preprocess the data:
 
 ```powershell
 python src/ingestion/preprocess.py
 ```
 
-Import the processed data:
+Import the graph:
 
 ```powershell
 python src/ingestion/import_neo4j.py
 ```
 
-### MovieLens 1M
+Verify connectivity:
 
-Prepare the dataset:
+```powershell
+python src/database/test_connection.py
+```
+
+### 7.2 MovieLens 1M
+
+Stop `movie-recommendation-db` and start `movie-1m-db`.
+
+Preprocess the data:
 
 ```powershell
 python src/ingestion/preprocess_1m.py
 ```
 
-Import the full graph into the corresponding Neo4j instance:
+Import the complete graph:
 
 ```powershell
 python src/ingestion/import_1m.py
 ```
 
-### MovieLens 1M evaluation
+### 7.3 MovieLens latest-small evaluation
 
 Generate the training and test split:
+
+```powershell
+python src/evaluation/split_data.py
+```
+
+Stop the current Neo4j instance and start `movie-evaluation-db`.
+
+Import only the training data:
+
+```powershell
+python src/evaluation/import_training.py
+```
+
+Run the evaluation:
+
+```powershell
+python src/evaluation/evaluate_v3.py
+```
+
+The test ratings must remain excluded from the training graph to prevent data leakage.
+
+### 7.4 MovieLens 1M evaluation
+
+Generate the reproducible 80/20 split using random seed 42:
 
 ```powershell
 python src/evaluation/split_1m.py
 ```
 
-Import only the training ratings into the evaluation database:
+Stop the current instance and start `movie-1m-evaluation-db`.
+
+Import only the training ratings:
 
 ```powershell
 python src/evaluation/import_training_1m.py
 ```
 
-The evaluation database contains 800,193 training ratings. The remaining 200,016 ratings are held out for testing.
+Run the evaluation on a random sample of 500 users:
 
+```powershell
+python src/evaluation/evaluate_1m.py --max-users 500 --random-sample
+```
+
+The split contains:
+
+- 800,193 training ratings.
+- 200,016 held-out test ratings.
+
+The full 1M evaluation may take a substantial amount of time.
+
+### Important notes
+
+- Always start the correct Neo4j instance before running an import or evaluation.
+- Do not run ingestion scripts against an existing validated database unless a rebuild is intended.
+- Results can vary with hardware, Neo4j version, and runtime conditions.
+- The repository includes evaluation results, but a complete clean-install reconstruction must be tested separately.
 ## 8. Recommendation Queries
 
 The main Cypher files are:
